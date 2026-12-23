@@ -1,0 +1,4 @@
+category_id,categoria_pt,subcategory_id,subcategoria_pt,query_en,variantes,atributos,prioridade,sazonalidade,fonte,ativo,data_validacao
+C01,Vestidos,,,cotton dress,,,P1,,synthetic example,TRUE,
+C02,Calças,,,linen trousers,,,P1,,synthetic example,TRUE,
+C06,Camisas,,,shirt,,,P1,,synthetic example,TRUE,

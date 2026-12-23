@@ -1,0 +1,407 @@
+{
+  "name": "TikTok Ads Market Intelligence - Public Demo",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtDay": [
+                0
+              ],
+              "triggerAtHour": 23,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ],
+      "id": "873063ec-ba82-4f8e-9b27-479d9a7e3f05",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "86593221-b06b-45f9-8abc-5eb57aa4112f",
+              "name": "market",
+              "value": "IE",
+              "type": "string"
+            },
+            {
+              "id": "174ba635-d880-4e96-b7c9-a08e3eae7f57",
+              "name": "segment",
+              "value": "WOMENS_FASHION",
+              "type": "string"
+            },
+            {
+              "id": "a082ce58-8e23-4029-a3ce-3a928dd8082a",
+              "name": "analysis_type",
+              "value": "WEEKLY",
+              "type": "string"
+            },
+            {
+              "id": "e3d71fbf-3a21-4fa5-85d6-212a74c84299",
+              "name": "period_start",
+              "value": "={{ $now.minus({ days: 6 }).startOf('day').toISODate() }}",
+              "type": "string"
+            },
+            {
+              "id": "2734d7fd-c0e9-4cac-a213-efd4bc26be80",
+              "name": "period_end",
+              "value": "={{ $now.startOf('day').toISODate() }}",
+              "type": "string"
+            },
+            {
+              "id": "0252d29a-8059-4e05-aa1c-3d862cdc451d",
+              "name": "language",
+              "value": "en",
+              "type": "string"
+            },
+            {
+              "id": "0de8efe8-cbe5-4a0e-96b4-b0813cf543d0",
+              "name": "source",
+              "value": "tiktok",
+              "type": "string"
+            },
+            {
+              "id": "5da8c8a2-7615-4387-98a8-6ba41feb6563",
+              "name": "market_scope",
+              "value": "ALL_WOMENS_FASHION",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        224,
+        0
+      ],
+      "id": "b2204603-c689-443a-8963-b7a8d77da409",
+      "name": "Analysis Settings"
+    },
+    {
+      "parameters": {
+        "jsCode": "const settings = $input.first().json;\n\nconst queries = [\n  {\n    \"category_id\": \"C01\",\n    \"categoria_pt\": \"Vestidos\",\n    \"search_query\": \"cotton dress\"\n  },\n  {\n    \"category_id\": \"C02\",\n    \"categoria_pt\": \"Calças\",\n    \"search_query\": \"linen trousers\"\n  },\n  {\n    \"category_id\": \"C06\",\n    \"categoria_pt\": \"Camisas\",\n    \"search_query\": \"striped shirt\"\n  }\n];\n\nreturn queries.map((query, index) => ({\n  json: {\n    ...settings,\n    category_id: query.category_id,\n    categoria_pt: query.categoria_pt,\n    search_query: query.search_query,\n    query_number: index + 1,\n    search_market: \"IE\",\n    search_language: \"en\"\n  }\n}));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "id": "37134a2f-536d-46d2-a8d5-bb210072628e",
+      "name": "TikTok Query Builder"
+    },
+    {
+      "parameters": {
+        "resource": "image",
+        "operation": "analyze",
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-2.5-flash",
+          "mode": "id"
+        },
+        "text": "=Analyze the actual IMAGE provided, not merely the TikTok search query. Return ONLY one valid JSON object, without Markdown fences, with the exact fields: fashion_relevance (HIGH, MEDIUM, LOW, NOT_FASHION), category, subcategory, product, color, material, pattern, silhouette, style, occasion, season, brand, fashion_concept, women_fashion (boolean), classification_confidence (number 0-100). Every string field must exist; use an empty string when unknown. Normalize values to English. Material: do NOT infer from appearance; only fill if explicitly written and legible in the image. Brand: only if visible in image as a consumer brand. The query and advertiser are NOT evidence of the product, demand, popularity or Irish audience. fashion_concept describes a visible product concept, NOT a trending product. No invented information. Image evidence only. Context for reference (not proof): {{ $json.classification_context }}",
+        "inputType": "url",
+        "imageUrls": "={{ $json.classification_image_url }}",
+        "simplify": true,
+        "options": {
+          "maxOutputTokens": 1000
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1,
+      "position": [
+        880,
+        208
+      ],
+      "id": "0bac59dd-6cdc-4dd3-bc71-83e842f1fe95",
+      "name": "AI Fashion Classification"
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\n\nreturn items.map(item => {\n  const d = item.json;\n\n  return {\n    json: {\n      ...d,\n\n      classification_market: d.market || \"IE\",\n      classification_segment: \"WOMENS_FASHION\",\n\n      classification_context: [\n        `Categoria de pesquisa: ${d.categoria_pt || \"UNKNOWN\"}`,\n        `Termo pesquisado em húngaro: ${d.search_query || \"UNKNOWN\"}`,\n        `Anunciante: ${d.advertiser_business_name || \"UNKNOWN\"}`,\n        `Pago por: ${d.paid_for_by || \"UNKNOWN\"}`,\n        `Estado do anúncio: ${d.ad_status || \"UNKNOWN\"}`,\n        `Alcance reportado: ${d.reach_unique_users || \"UNKNOWN\"}`,\n        `Primeira exibição: ${d.first_shown_date || \"UNKNOWN\"}`,\n        `Última exibição: ${d.last_shown_date || \"UNKNOWN\"}`\n      ].join(\"\\n\"),\n\n      visual_available: Boolean(\n        d.image_url ||\n        d.video_cover_url ||\n        d.video_url\n      ),\n\n      classification_image_url:\n        d.image_url ||\n        d.video_cover_url ||\n        \"\",\n\n      classification_video_url:\n        d.video_url || \"\",\n\n      classification_required: true\n    }\n  };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1584,
+        176
+      ],
+      "id": "94d32429-7766-4d59-8a69-5231a1204570",
+      "name": "Prepare Fashion Classification"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://open.tiktokapis.com/v2/oauth/token/",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/x-www-form-urlencoded"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "form-urlencoded",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "client_key",
+              "value": "={{ $env.TIKTOK_CLIENT_KEY }}"
+            },
+            {
+              "name": "client_secret",
+              "value": "={{ $env.TIKTOK_CLIENT_SECRET }}"
+            },
+            {
+              "name": "grant_type",
+              "value": "client_credentials"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        832,
+        -32
+      ],
+      "id": "d5e93e2b-ebef-4736-b2e7-a4d11335d607",
+      "name": "TikTok - Get Access Token",
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://open.tiktokapis.com/v2/research/adlib/ad/query/",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "fields",
+              "value": "ad.id,ad.first_shown_date,ad.last_shown_date,ad.status,ad.videos,ad.image_urls,ad.reach,advertiser.business_id,advertiser.business_name,advertiser.paid_for_by"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "=Authorization",
+              "value": "=Bearer {{ $json.access_token }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"filters\": {\n    \"ad_published_date_range\": {\n      \"min\": \"{{ $now.setZone('Europe/Dublin').minus({ days: 7 }).toFormat('yyyyMMdd') }}\",\n      \"max\": \"{{ $now.setZone('Europe/Dublin').minus({ days: 1 }).toFormat('yyyyMMdd') }}\"\n    },\n    \"country\": \"IE\"\n  },\n  \"search_term\": \"{{ $json.search_query }}\",\n  \"max_count\": 50\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1280,
+        -32
+      ],
+      "id": "d07286c3-22fb-4770-9940-4314ba6f661e",
+      "name": "TikTok - Query IE Fashion Ads"
+    },
+    {
+      "parameters": {
+        "jsCode": "const queryItems = $(\"TikTok Query Builder\").all();\nconst tokenItems = $input.all();\n\nif (!tokenItems.length || !tokenItems[0].json.access_token) {\n  throw new Error(\"TikTok access token not found.\");\n}\n\nconst accessToken = tokenItems[0].json.access_token;\n\nreturn queryItems.map(item => ({\n  json: {\n    ...item.json,\n    access_token: accessToken\n  }\n}));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1056,
+        -32
+      ],
+      "id": "35ce947f-7dd2-46ef-b2d3-8da1812ff5e9",
+      "name": "Prepare TikTok Ad Queries"
+    },
+    {
+      "parameters": {
+        "jsCode": "const apiResponses = $input.all();\nconst queryItems = $(\"Prepare TikTok Ad Queries\").all();\n\nconst results = [];\n\nfor (let i = 0; i < apiResponses.length; i++) {\n  const response = apiResponses[i].json;\n  const query = queryItems[i]?.json || {};\n\n  const ads = response.data?.ads || [];\n  const hasMore = response.data?.has_more ?? false;\n  const searchId = response.data?.search_id || \"\";\n\n  for (const result of ads) {\n    const ad = result.ad || {};\n    const advertiser = result.advertiser || {};\n\n    results.push({\n      json: {\n        market: query.search_market || \"IE\",\n        search_language: query.search_language || \"en\",\n\n        category_id: query.category_id || \"\",\n        categoria_pt: query.categoria_pt || \"\",\n        search_query: query.search_query || \"\",\n        query_number: query.query_number ?? \"\",\n\n        ad_id: ad.id ?? \"\",\n        first_shown_date: ad.first_shown_date || \"\",\n        last_shown_date: ad.last_shown_date || \"\",\n        ad_status: ad.status || \"\",\n\n        reach_unique_users:\n          ad.reach?.unique_users_seen || \"\",\n\n        advertiser_business_id:\n          advertiser.business_id ?? \"\",\n\n        advertiser_business_name:\n          advertiser.business_name || \"\",\n\n        paid_for_by:\n          advertiser.paid_for_by || \"\",\n\n        image_url:\n          ad.image_urls?.[0] || \"\",\n\n        video_url:\n          ad.videos?.[0]?.url || \"\",\n\n        video_cover_url:\n          ad.videos?.[0]?.cover_image_url || \"\",\n\n        source: \"TikTok Commercial Content API\",\n        evidence_type: \"TIKTOK_AD_LIBRARY_HU_FILTER_NOT_AUDIENCE_PROOF\",\n\n        has_more: hasMore,\n        search_id: searchId,\n\n        collected_at: new Date().toISOString()\n      }\n    });\n  }\n}\n\nreturn results;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1504,
+        -32
+      ],
+      "id": "03d96968-51fc-406e-8e6d-cde6d7fa8feb",
+      "name": "Normalize TikTok Ad Results"
+    },
+    {
+      "parameters": {
+        "jsCode": "const groups = new Map();\nfor (const item of $input.all()) {\n  const d = item.json;\n  const image = d.classification_image_url || '';\n  const video = d.classification_video_url || '';\n  const key = image || video ? JSON.stringify([image, video]) : `ad:${d.ad_id}`;\n  if (!groups.has(key)) groups.set(key, { representative: d, ads: [] });\n  groups.get(key).ads.push({ad_id: String(d.ad_id || ''), search_query: d.search_query, category_id: d.category_id, advertiser_business_id: String(d.advertiser_business_id || ''), reach_unique_users: d.reach_unique_users, first_shown_date: d.first_shown_date, last_shown_date: d.last_shown_date, has_more: d.has_more});\n}\nreturn [...groups.entries()].map(([creative_key, group]) => ({json: {...group.representative, creative_key, creative_ad_count: group.ads.length, related_ads: group.ads}}));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1808,
+        176
+      ],
+      "id": "5a1d3861-75ee-4e5c-9dd8-e51edd50eb8c",
+      "name": "Deduplicate TikTok Creatives"
+    },
+    {
+      "parameters": {
+        "jsCode": "const source = $('Deduplicate TikTok Creatives').all();\nconst results = $input.all();\nconst keys = ['category','subcategory','product','color','material','pattern','silhouette','style','occasion','season','brand','fashion_concept'];\nfunction findText(x) {\n  if (typeof x === 'string') return x;\n  if (!x || typeof x !== 'object') return '';\n  if (typeof x.text === 'string') return x.text;\n  if (typeof x.output === 'string') return x.output;\n  if (typeof x.content === 'string') return x.content;\n  if (Array.isArray(x.content)) return x.content.map(findText).filter(Boolean).join('\\n');\n  if (Array.isArray(x.candidates)) return x.candidates.map(c=>findText(c.content)).filter(Boolean).join('\\n');\n  return '';\n}\nreturn results.map((item,i)=>{\n  const original=source[i]?.json || {};\n  let raw=findText(item.json);\n  if (!raw && typeof item.json === 'object' && item.json.fashion_relevance) raw=JSON.stringify(item.json);\n  let parsed={}; let status='REVIEW_REQUIRED'; let error='';\n  try {\n    const cleaned=raw.replace(/^```(?:json)?\\s*/i,'').replace(/\\s*```$/,'').trim();\n    parsed=JSON.parse(cleaned);\n    if (!['HIGH','MEDIUM','LOW','NOT_FASHION'].includes(parsed.fashion_relevance)) throw new Error('Invalid fashion_relevance');\n    if (typeof parsed.women_fashion!=='boolean') throw new Error('Invalid women_fashion');\n    if (typeof parsed.classification_confidence!=='number'||parsed.classification_confidence<0||parsed.classification_confidence>100) throw new Error('Invalid confidence');\n    for (const k of keys) if(typeof parsed[k]!=='string') throw new Error(`Invalid ${k}`);\n    status='CLASSIFIED_IMAGE';\n  } catch(e) { error=String(e.message||e); parsed={}; }\n  return {json:{...original, classification_status:status, classification_error:error, visual_classification:parsed, vision_raw_response: status==='CLASSIFIED_IMAGE'?'':raw, evidence_kind:'PAID_ADVERTISEMENT_NOT_ORGANIC_DEMAND', geographic_confidence:'HU_API_FILTER_ONLY_AUDIENCE_NOT_VERIFIED'}};\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2240,
+        176
+      ],
+      "id": "22fc90a4-7c40-4b0d-9b23-e956f4fcb9ee",
+      "name": "Validate Visual Classification"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Analysis Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analysis Settings": {
+      "main": [
+        [
+          {
+            "node": "TikTok Query Builder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TikTok Query Builder": {
+      "main": [
+        [
+          {
+            "node": "TikTok - Get Access Token",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Fashion Classification": {
+      "main": [
+        [
+          {
+            "node": "Validate Visual Classification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Fashion Classification": {
+      "main": [
+        [
+          {
+            "node": "Deduplicate TikTok Creatives",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TikTok - Get Access Token": {
+      "main": [
+        [
+          {
+            "node": "Prepare TikTok Ad Queries",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare TikTok Ad Queries": {
+      "main": [
+        [
+          {
+            "node": "TikTok - Query IE Fashion Ads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TikTok - Query IE Fashion Ads": {
+      "main": [
+        [
+          {
+            "node": "Normalize TikTok Ad Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize TikTok Ad Results": {
+      "main": [
+        [
+          {
+            "node": "Prepare Fashion Classification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Deduplicate TikTok Creatives": {
+      "main": [
+        [
+          {
+            "node": "AI Fashion Classification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Visual Classification": {
+      "main": [
+        []
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timezone": "Europe/Dublin"
+  },
+  "nodeGroups": [],
+  "tags": []
+}

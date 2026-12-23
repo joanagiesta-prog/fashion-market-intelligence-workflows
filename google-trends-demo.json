@@ -1,0 +1,2310 @@
+{
+  "name": "Google Trends Market Intelligence - Public Demo",
+  "nodes": [
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "0bbb07fa-7f1e-4c60-86f6-4eb584f35d9f",
+              "name": "market",
+              "value": "IE",
+              "type": "string"
+            },
+            {
+              "id": "41dd0108-d636-42fa-b4ff-809e9f4dcc9f",
+              "name": "segment",
+              "value": "WOMENS_FASHION",
+              "type": "string"
+            },
+            {
+              "id": "a577224e-e35d-4a62-bcae-d4c7263e4477",
+              "name": "currency",
+              "value": "EUR",
+              "type": "string"
+            },
+            {
+              "id": "5380efd9-c8f1-4662-b10d-8eaea4db3b79",
+              "name": "analysis_type",
+              "value": "WEEKLY",
+              "type": "string"
+            },
+            {
+              "id": "4de1a993-57d8-4788-a329-b5444a62c188",
+              "name": "period_start",
+              "value": "={{ $now.setZone('Europe/Dublin').startOf('week').toISODate() }}",
+              "type": "string"
+            },
+            {
+              "id": "694b1787-463a-493d-baa7-fb98d29bfa96",
+              "name": "period_end",
+              "value": "={{ $now.setZone('Europe/Dublin').endOf('week').toISODate() }}",
+              "type": "string"
+            },
+            {
+              "id": "24baff81-423b-469d-bb21-fe2d08137587",
+              "name": "query_language",
+              "value": "en",
+              "type": "string"
+            },
+            {
+              "id": "f61f2d92-3d61-4d06-97b3-857518ea4b19",
+              "name": "report_language",
+              "value": "pt",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        160,
+        64
+      ],
+      "id": "78772c61-3dbb-44e4-9d75-966862c2d7f5",
+      "name": "Analysis Settings"
+    },
+    {
+      "parameters": {
+        "url": "https://serpapi.com/search.json",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "engine",
+              "value": "google_trends"
+            },
+            {
+              "name": "q",
+              "value": "={{ $json.query_en }}"
+            },
+            {
+              "name": "geo",
+              "value": "IE"
+            },
+            {
+              "name": "date",
+              "value": "today 3-m"
+            },
+            {
+              "name": "data_type",
+              "value": "RELATED_QUERIES"
+            }
+          ]
+        },
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 6500
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1072,
+        64
+      ],
+      "id": "4d8e3dfe-4300-4257-9e14-34518d21fabf",
+      "name": "Google Trends - Market Signals",
+      "retryOnFail": false
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtHour": 23
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        -64,
+        64
+      ],
+      "id": "649d8eb9-3977-4a7e-b380-c2fc0e38f89a",
+      "name": "execucao autonoma"
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst results = [];\n\n// Taxonomia que entrou no Google Trends\nconst taxonomyItems = $(\"Weekly Core Queries\").all();\n\n// Criar mapa pela query húngara\nconst taxonomyMap = new Map();\n\nfor (const item of taxonomyItems) {\n  const t = item.json;\n\n  if (t.query_en) {\n    taxonomyMap.set(t.query_en.trim(), t);\n  }\n}\n\nfor (const item of items) {\n  const data = item.json;\n\n  // Query realmente enviada ao Google Trends\n  const queryHu = data.search_parameters?.q || \"\";\n\n  // Recuperar os dados da taxonomia dessa query\n  const taxonomy = taxonomyMap.get(queryHu.trim()) || {};\n\n  const market =\n    data.search_parameters?.geo ||\n    taxonomy.market ||\n    \"IE\";\n\n  const rising = data.related_queries?.rising || [];\n\n  for (const [index, trend] of rising.entries()) {\n    results.push({\n      json: {\n        // Contexto da pesquisa original\n        market: market,\n        segment: taxonomy.segment || \"WOMENS_FASHION\",\n        currency: taxonomy.currency || \"EUR\",\n        analysis_type: taxonomy.analysis_type || \"WEEKLY\",\n        period_start: taxonomy.period_start || \"\",\n        period_end: taxonomy.period_end || \"\",\n        query_language: taxonomy.query_language || \"en\",\n        report_language: taxonomy.report_language || \"pt\",\n\n        // Taxonomia oficial\n        category_id: taxonomy.category_id || \"\",\n        categoria_pt: taxonomy.categoria_pt || \"\",\n        subcategory_id: taxonomy.subcategory_id || \"\",\n        subcategoria_pt: taxonomy.subcategoria_pt || \"\",\n        query_en: queryHu,\n        prioridade: taxonomy.prioridade || \"\",\n        sazonalidade: taxonomy.sazonalidade || \"\",\n\n        // Resultado descoberto pelo Google Trends\n        rank: index + 1,\n        trend: trend.query || \"\",\n        growth_label: trend.value ?? null,\n        growth_percent: String(trend.value || \"\").toLowerCase().includes(\"breakout\") ? null : (typeof trend.extracted_value === \"number\" ? trend.extracted_value : null),\n        source_extracted_value: trend.extracted_value ?? null,\n        growth_kind: String(trend.value || \"\").toLowerCase().includes(\"breakout\") ? \"BREAKOUT\" : \"REPORTED_GROWTH\",\n        growth_interpretation: String(trend.value || \"\").toLowerCase().includes(\"breakout\") ? \"Breakout: source label; extracted numeric value not an independently validated growth percentage\" : \"Relative change reported by provider; not sales or absolute demand\",\n        source_request_id: data.search_metadata?.id || \"\",\n        source_search_url: data.search_metadata?.google_trends_url || \"\",\n\n        // Proveniência\n        source: \"Google Trends\",\n        discovery_period: \"3_months\",\n        signal_type: \"RISING_QUERY\",\n        collected_at: new Date().toISOString()\n      }\n    });\n  }\n}\n\nreturn results;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1248,
+        64
+      ],
+      "id": "4e74eef4-d9c0-4bcd-8365-9da5d525afaf",
+      "name": "Extract Rising Trends"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f0618a8f-71c4-4ff0-be38-7d8df8f55db6",
+              "name": "trend",
+              "value": "={{ $json.trend }}",
+              "type": "string"
+            },
+            {
+              "id": "85caf4ab-483b-4f2c-8cca-106a722e98d4",
+              "name": "growth_label",
+              "value": "={{ $json.growth_label }}",
+              "type": "string"
+            },
+            {
+              "id": "59fbe73d-e763-4110-b91b-7da6d71714fd",
+              "name": "growth_percent",
+              "value": "={{ $json.growth_percent }}",
+              "type": "number"
+            },
+            {
+              "id": "5c20f995-804b-435c-84ed-b8e01d620383",
+              "name": "source",
+              "value": "={{ $json.source }}",
+              "type": "string"
+            },
+            {
+              "id": "e41f158c-9751-4cb4-a640-bbf232526406",
+              "name": "market",
+              "value": "={{ $json.market }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1392,
+        64
+      ],
+      "id": "71e6b635-c8f3-48b9-a463-51d2ff032166",
+      "name": "Prepare Trend Classification"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "aaa9ea2c-d67c-4f54-895e-63c7e5ac4d27",
+              "name": "trend",
+              "value": "={{ $json.trend }}",
+              "type": "string"
+            },
+            {
+              "id": "ddac4adb-4bda-4da2-a16a-b33a0842df9b",
+              "name": "rank",
+              "value": "={{ $json.rank }}",
+              "type": "number"
+            },
+            {
+              "id": "f63dea6a-3662-4aa8-b855-5400534c7088",
+              "name": "growth_label",
+              "value": "={{ $json.growth_label }}",
+              "type": "string"
+            },
+            {
+              "id": "6e9d1121-dc56-458d-97a3-a1629b892eba",
+              "name": "growth_percent",
+              "value": "={{ $json.growth_percent }}",
+              "type": "number"
+            },
+            {
+              "id": "4af3ea26-90b1-4e64-a95c-38c41082c291",
+              "name": "source",
+              "value": "={{ $json.source }}",
+              "type": "string"
+            },
+            {
+              "id": "6fac54de-8056-46a9-8cc8-b3ab3d052051",
+              "name": "market",
+              "value": "={{ $json.market }}",
+              "type": "string"
+            },
+            {
+              "id": "d91f4155-2e29-483a-b490-956d0fd0ccb1",
+              "name": "discovery_period",
+              "value": "={{ $json.discovery_period }}",
+              "type": "string"
+            },
+            {
+              "id": "99181427-2204-4bef-b18a-65b6af478305",
+              "name": "signal_type",
+              "value": "={{ $json.signal_type }}",
+              "type": "string"
+            },
+            {
+              "id": "11537220-98a3-49fd-b0e8-6785ca9f11e1",
+              "name": "trend_type",
+              "value": "={{ $json.output.trend_type }}",
+              "type": "string"
+            },
+            {
+              "id": "5bdaefa2-1e82-4f55-b7e7-edcf4c93c9e0",
+              "name": "category",
+              "value": "={{ $json.output.category }}",
+              "type": "string"
+            },
+            {
+              "id": "880ffb18-46bb-4adf-bd9e-79c92d0925a4",
+              "name": "subcategory",
+              "value": "={{ $json.output.subcategory }}",
+              "type": "string"
+            },
+            {
+              "id": "61a7f1e0-8919-48f6-be1f-af8596fa2641",
+              "name": "color",
+              "value": "={{ $json.output.color }}",
+              "type": "string"
+            },
+            {
+              "id": "349eb78f-3713-4fb8-943d-9d75fc1400b2",
+              "name": "material",
+              "value": "={{ $json.output.material }}",
+              "type": "string"
+            },
+            {
+              "id": "3394c8c4-b4b4-4040-8f2c-c3729597581c",
+              "name": "pattern",
+              "value": "={{ $json.output.pattern }}",
+              "type": "string"
+            },
+            {
+              "id": "71af7e5a-bbe2-428e-a636-f7fc50b3d513",
+              "name": "silhouette",
+              "value": "={{ $json.output.silhouette }}",
+              "type": "string"
+            },
+            {
+              "id": "b91b0bd5-5192-4a50-b999-ad237fa9daa6",
+              "name": "style",
+              "value": "={{ $json.output.style }}",
+              "type": "string"
+            },
+            {
+              "id": "cff4f803-3826-4d2b-b716-d4968cd02f66",
+              "name": "occasion",
+              "value": "={{ $json.output.occasion }}",
+              "type": "string"
+            },
+            {
+              "id": "a47822da-e338-4b5f-b3e4-710fa72060fe",
+              "name": "segment",
+              "value": "={{ $json.segment }}",
+              "type": "string"
+            },
+            {
+              "id": "5b9e0a6f-ad1e-4ef7-aaea-32988ce00999",
+              "name": "brand_or_store",
+              "value": "={{ $json.output.brand_or_store }}",
+              "type": "string"
+            },
+            {
+              "id": "63b63fdb-41e0-4659-9a98-8587ef54b670",
+              "name": "relevance",
+              "value": "={{ $json.output.relevance }}",
+              "type": "string"
+            },
+            {
+              "id": "46c3d120-c0d5-4390-994e-8ef8992ad68f",
+              "name": "confidence",
+              "value": "={{ $json.output.confidence ?? null }}",
+              "type": "number"
+            },
+            {
+              "id": "f30b9598-ee16-4f60-bf93-d4a39c932678",
+              "name": "collected_at",
+              "value": "={{ $json.collected_at }}",
+              "type": "string"
+            },
+            {
+              "id": "be657aeb-3988-450e-8db7-ff24ee6f35b6",
+              "name": "traducao",
+              "value": "={{ $json.output.traducao }}",
+              "type": "string"
+            },
+            {
+              "id": "cdbbc157-524a-4edd-bcb7-804034840008",
+              "name": "category_id",
+              "value": "={{ $json.category_id }}",
+              "type": "string"
+            },
+            {
+              "id": "6a30e9d8-6c04-4a57-aa2b-0dd9a2b25299",
+              "name": "categoria_pt",
+              "value": "={{ $json.categoria_pt }}",
+              "type": "string"
+            },
+            {
+              "id": "3a563a71-84b6-4981-b3f2-eff81e273985",
+              "name": "subcategory_id",
+              "value": "={{ $json.subcategory_id }}",
+              "type": "string"
+            },
+            {
+              "id": "fdb87998-b4ea-4f7a-871d-441adfb619cd",
+              "name": "subcategoria_pt",
+              "value": "={{ $json.subcategoria_pt }}",
+              "type": "string"
+            },
+            {
+              "id": "cf1c3f92-8eb7-414c-9ca0-29d98dbe78ae",
+              "name": "query_en",
+              "value": "={{ $json.query_en }}",
+              "type": "string"
+            },
+            {
+              "id": "081935b4-dbcc-4a4b-b06d-31f21c556e6d",
+              "name": "prioridade",
+              "value": "={{ $json.prioridade }}",
+              "type": "string"
+            },
+            {
+              "id": "3960c485-8d8d-41d5-8d5a-5f277f43f101",
+              "name": "sazonalidade",
+              "value": "={{ $json.sazonalidade }}",
+              "type": "string"
+            },
+            {
+              "id": "fb7322cc-6ed8-4d81-b2b2-7a42764ae3dd",
+              "name": "classification_status",
+              "value": "={{ $json.classification_status }}",
+              "type": "string"
+            },
+            {
+              "id": "57788872-9ec4-4eb6-b139-b8ae5aa0dde0",
+              "name": "classification_method",
+              "value": "={{ $json.classification_method }}",
+              "type": "string"
+            },
+            {
+              "id": "68806dd4-701e-4fce-8364-036e1881c635",
+              "name": "review_reason",
+              "value": "={{ $json.review_reason }}",
+              "type": "string"
+            },
+            {
+              "id": "50901c97-5d45-42b0-857e-66e0e072e8fc",
+              "name": "source_extracted_value",
+              "value": "={{ $json.source_extracted_value }}",
+              "type": "string"
+            },
+            {
+              "id": "c5d84cd7-5fda-4d88-a5ab-7db7044bd154",
+              "name": "growth_kind",
+              "value": "={{ $json.growth_kind }}",
+              "type": "string"
+            },
+            {
+              "id": "1f6495d2-07c9-41f2-9544-9256d4acda9f",
+              "name": "growth_interpretation",
+              "value": "={{ $json.growth_interpretation }}",
+              "type": "string"
+            },
+            {
+              "id": "a25e30d1-941f-4393-8b98-4de17bb1b8ff",
+              "name": "source_request_id",
+              "value": "={{ $json.source_request_id }}",
+              "type": "string"
+            },
+            {
+              "id": "38cfb188-eb96-4b51-bc4d-789e86d3d670",
+              "name": "source_search_url",
+              "value": "={{ $json.source_search_url }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1824,
+        80
+      ],
+      "id": "1c7d0996-fba4-41d5-900d-40540a3475ca",
+      "name": "Normalize Trend Data"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "2ba72cae-b418-43e3-b6b0-7526e062b0ec",
+              "leftValue": "={{ $json.relevance }}",
+              "rightValue": "HIGH",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            },
+            {
+              "id": "89e6344d-cd34-4b59-b5c4-a8d289d7a9ab",
+              "leftValue": "={{ $json.classification_status }}",
+              "rightValue": "RULE_VERIFIED",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.3,
+      "position": [
+        2000,
+        160
+      ],
+      "id": "7ebcd74d-0960-4a0e-86c2-71a20911d1a7",
+      "name": "Relevant Fashion Trends"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "48a1e446-6053-404b-8dbb-7a552e77820d",
+              "leftValue": "={{ $json.brand_or_store }}",
+              "rightValue": "UNKNOWN",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.3,
+      "position": [
+        2208,
+        160
+      ],
+      "id": "a1e3410e-cb88-47f4-a516-f17bad30de56",
+      "name": "Non Brand Fashion Trends"
+    },
+    {
+      "parameters": {
+        "url": "https://serpapi.com/search.json",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "engine",
+              "value": "google_trends"
+            },
+            {
+              "name": "q",
+              "value": "={{ $json.trend }}"
+            },
+            {
+              "name": "geo",
+              "value": "={{ $json.market }}"
+            },
+            {
+              "name": "date",
+              "value": "={{ $json.trends_date }}"
+            },
+            {
+              "name": "data_type",
+              "value": "TIMESERIES"
+            }
+          ]
+        },
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 6500
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        2848,
+        288
+      ],
+      "id": "716bdba1-8642-4c70-a23a-30a25567f784",
+      "name": "Google Trends - Interest Over Time",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 65000
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst results = [];\n\n// Recupera os pedidos que originaram as respostas TIMESERIES.\n// A ordem é preservada: cada resposta corresponde ao pedido\n// na mesma posição.\nconst requestItems = $(\"Create Trend Analysis Periods\").all();\n\nfunction average(values) {\n  if (!values.length) return null;\n  return values.reduce((sum, value) => sum + value, 0) / values.length;\n}\n\nfor (let i = 0; i < items.length; i++) {\n  const data = items[i].json;\n  const context = requestItems[i]?.json || {};\n\n  const trend =\n    data.search_parameters?.q ||\n    context.trend ||\n    \"UNKNOWN\";\n\n  const market =\n    data.search_parameters?.geo ||\n    context.market ||\n    \"IE\";\n\n  const analysisPeriod =\n    context.analysis_period ||\n    \"UNKNOWN\";\n\n  const timeline =\n    data.interest_over_time?.timeline_data || [];\n\n  // Não utilizar o último ponto se o Google o marcar como parcial.\n  const completeTimeline =\n    timeline.filter(point => !point.partial_data);\n\n  const observations = completeTimeline\n    .map(point => {\n      const value = point.values?.[0]?.extracted_value;\n\n      if (typeof value !== \"number\") {\n        return null;\n      }\n\n      return {\n        value,\n        date: point.date || null,\n        timestamp: point.timestamp || null\n      };\n    })\n    .filter(Boolean);\n\n  const values = observations.map(point => point.value);\n\n  // Contexto comum que queremos preservar\n  const base = {\n    collected_at: context.collected_at || new Date().toISOString(),\n\n    market,\n    category_id: context.category_id || \"\",\n    categoria_pt: context.categoria_pt || \"\",\n    subcategory_id: context.subcategory_id || \"\",\n    subcategoria_pt: context.subcategoria_pt || \"\",\n    query_en: context.query_en || \"\",\n\n    trend,\n    traducao: context.traducao || \"\",\n\n    trend_type: context.trend_type || \"UNKNOWN\",\n    category: context.category || \"UNKNOWN\",\n    subcategory: context.subcategory || \"UNKNOWN\",\n    color: context.color || \"UNKNOWN\",\n    material: context.material || \"UNKNOWN\",\n    pattern: context.pattern || \"UNKNOWN\",\n    silhouette: context.silhouette || \"UNKNOWN\",\n    style: context.style || \"UNKNOWN\",\n    occasion: context.occasion || \"UNKNOWN\",\n    segment: context.segment || \"UNKNOWN\",\n    brand_or_store: context.brand_or_store || \"UNKNOWN\",\n    relevance: context.relevance || \"UNKNOWN\",\n    confidence: context.confidence ?? null,\n\n    prioridade: context.prioridade || \"\",\n    sazonalidade: context.sazonalidade || \"\",\n\n    analysis_period: analysisPeriod,\n    trends_date: context.trends_date || \"\",\n\n    metric_type: \"RELATIVE_SEARCH_INTEREST_WINDOW_NORMALIZED\",\n    source: \"Google Trends\"\n  };\n\n  if (values.length === 0) {\n    results.push({\n      json: {\n        ...base,\n\n        google_interest_average: null,\n        google_interest_peak: null,\n        google_interest_latest: null,\n\n        recent_period_average: null,\n        previous_period_average: null,\n        momentum_percent: null,\n\n        active_observations: 0,\n        active_observation_percent: null,\n\n        trend_direction: \"NO_DATA\",\n        observations: 0,\n        google_interest_status: \"NO_DATA\"\n      }\n    });\n\n    continue;\n  }\n\n  if (values.every(v => v === 0)) {\n    results.push({ json: {\n      ...base,\n      google_interest_average: 0,\n      google_interest_peak: 0,\n      google_interest_latest: 0,\n      recent_period_average: 0,\n      previous_period_average: 0,\n      momentum_percent: null,\n      active_observations: 0,\n      active_observation_percent: 0,\n      trend_direction: \"NO_MEASURABLE_SIGNAL\",\n      observations: values.length,\n      google_interest_status: \"ZERO_INDEX_NOT_NO_DEMAND\"\n    }});\n    continue;\n  }\n\n  const overallAverage = average(values);\n  const peak = Math.max(...values);\n  const latest = values[values.length - 1];\n  if (peak === 0) {\n    results.push({json:{...base,\n      google_interest_average:0,google_interest_peak:0,google_interest_latest:0,\n      recent_period_average:0,previous_period_average:0,momentum_percent:null,\n      active_observations:0,active_observation_percent:0,\n      trend_direction:\"NO_MEASURABLE_SIGNAL\",observations:values.length,\n      google_interest_status:\"ALL_ZERO_RELATIVE_INDEX\"\n    }});\n    continue;\n  }\n\n  /*\n   * Compara blocos de observações, não \"14 dias\".\n   *\n   * Divide a série completa aproximadamente em quartos\n   * e compara os dois blocos completos mais recentes.\n   *\n   * Desta forma não assumimos que cada ponto = 1 dia.\n   */\n  const comparisonSize = Math.max(\n    1,\n    Math.floor(values.length / 4)\n  );\n\n  const recent =\n    values.slice(-comparisonSize);\n\n  const previous =\n    values.slice(\n      -(comparisonSize * 2),\n      -comparisonSize\n    );\n\n  const recentAverage = average(recent);\n  const previousAverage = average(previous);\n\n  let momentumPercent = null;\n  let direction = \"STABLE\";\n\n  if (\n    previousAverage !== null &&\n    previousAverage > 0 &&\n    recentAverage !== null\n  ) {\n    momentumPercent =\n      ((recentAverage - previousAverage) /\n        previousAverage) *\n      100;\n\n    if (momentumPercent >= 50) {\n      direction = \"STRONG_RISING\";\n    } else if (momentumPercent >= 20) {\n      direction = \"RISING\";\n    } else if (momentumPercent <= -20) {\n      direction = \"FALLING\";\n    }\n\n  } else if (\n    previousAverage === 0 &&\n    recentAverage !== null &&\n    recentAverage >= 20\n  ) {\n    direction = \"EMERGING\";\n\n  } else if (\n    previousAverage === 0 &&\n    recentAverage !== null &&\n    recentAverage > 0\n  ) {\n    direction = \"EARLY_SIGNAL\";\n  }\n\n  const activeObservations =\n    values.filter(value => value > 0).length;\n\n  const activeObservationPercent =\n    (activeObservations / values.length) * 100;\n\n  results.push({\n    json: {\n      ...base,\n\n      google_interest_average:\n        Math.round(overallAverage * 10) / 10,\n\n      google_interest_peak: peak,\n\n      google_interest_latest: latest,\n\n      recent_period_average:\n        recentAverage === null\n          ? null\n          : Math.round(recentAverage * 10) / 10,\n\n      previous_period_average:\n        previousAverage === null\n          ? null\n          : Math.round(previousAverage * 10) / 10,\n\n      momentum_percent:\n        momentumPercent === null\n          ? null\n          : Math.round(momentumPercent * 10) / 10,\n\n      active_observations:\n        activeObservations,\n\n      active_observation_percent:\n        Math.round(\n          activeObservationPercent * 10\n        ) / 10,\n\n      trend_direction: direction,\n\n      observations: values.length,\n\n      google_interest_status: \"OK\"\n    }\n  });\n}\n\nreturn results;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3056,
+        288
+      ],
+      "id": "5c57e59d-8923-42b5-8f66-9e6ce279d0ef",
+      "name": "Calculate Google Trend Metrics"
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst results = [];\n\n/*\n * Illustrative attributes for this demonstration.\n * Cada atributo é tratado individualmente.\n */\nconst attributes = [\n  { type: \"color\", pt: \"azul\", en: \"blue\" },\n  { type: \"material\", pt: \"algodão\", en: \"cotton\" },\n  { type: \"pattern\", pt: \"riscas\", en: \"striped\" },\n  { type: \"style\", pt: \"casual\", en: \"casual\" }\n];\n\n/*\n * Limite editável por tendência.\n * Não gera todas as combinações possíveis.\n */\nconst QUERY_LIMIT = 2;\nconst compatibility={C01:[\"color\",\"material\",\"pattern\",\"style\"],C02:[\"color\",\"material\",\"style\"],C06:[\"color\",\"pattern\",\"style\"]};\n\nfor (const item of items) {\n  const d = item.json;\n\n  const baseTrend = String(d.trend || \"\").trim();\n\n  if (!baseTrend) {\n    continue;\n  }\n\n  /*\n   * Evita pesquisar atributos que já estejam\n   * explicitamente identificados na tendência.\n   */\n  const alreadyDetected = new Set(\n    [\n      d.color,\n      d.material,\n      d.pattern,\n      d.silhouette,\n      d.style,\n      d.occasion\n    ]\n      .filter(v => v && v !== \"UNKNOWN\")\n      .map(v => String(v).toLowerCase())\n  );\n\n  const allowed = compatibility[String(d.category_id||\"\")] || [\"color\",\"style\"];\n  const compatible = attribute => allowed.includes(attribute.type);\n\n  const candidates = attributes.filter(attribute => {\n    if (!compatible(attribute)) return false;\n    if (!allowed.includes(attribute.type)) return false;\n    const pt = attribute.pt.toLowerCase();\n    const en = attribute.en.toLowerCase();\n    const trend = baseTrend.toLowerCase();\n\n    return (\n      !alreadyDetected.has(pt) &&\n      !alreadyDetected.has(en) &&\n      !trend.includes(en)\n    );\n  });\n\n  /*\n   * Distribuição controlada:\n   * tenta obter diversidade entre dimensões,\n   * em vez de gastar o limite apenas em cores.\n   */\n  const selected = [];\n  const usedTypes = new Set();\n\n  for (const attribute of candidates) {\n    if (\n      !usedTypes.has(attribute.type) &&\n      selected.length < QUERY_LIMIT\n    ) {\n      selected.push(attribute);\n      usedTypes.add(attribute.type);\n    }\n  }\n\n  /*\n   * Se ainda houver capacidade, completa\n   * até ao limite com os candidatos seguintes.\n   */\n  for (const attribute of candidates) {\n    if (selected.length >= QUERY_LIMIT) break;\n\n    if (!selected.includes(attribute)) {\n      selected.push(attribute);\n    }\n  }\n\n  const selectedKeys = new Set(\n    selected.map(a => `${a.type}:${a.en}`)\n  );\n\n  const notSearched = candidates.filter(\n    a => !selectedKeys.has(`${a.type}:${a.en}`)\n  );\n\n  for (const attribute of selected) {\n    results.push({\n      json: {\n        ...d,\n\n        base_trend: baseTrend,\n\n        attribute_type: attribute.type,\n        attribute_pt: attribute.pt,\n        attribute_en: attribute.en,\n\n        /*\n         * Um único atributo acrescentado à tendência.\n         */\n        attribute_query_en:\n          `${attribute.en} ${baseTrend}`.trim(),\n\n        attribute_discovery_market: \"IE\",\n        attribute_discovery_language: \"en\",\n        attribute_discovery_segment: \"WOMENS_FASHION\",\n\n        attribute_query_limit: QUERY_LIMIT,\n\n        searched_attributes: selected.map(a => ({\n          type: a.type,\n          pt: a.pt,\n          en: a.en\n        })),\n\n        unsearched_attributes: notSearched.map(a => ({\n          type: a.type,\n          pt: a.pt,\n          en: a.en\n        })),\n\n        attribute_discovery_ready: true\n      }\n    });\n  }\n}\n\nreturn results;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2688,
+        96
+      ],
+      "id": "9ee8e48a-4f19-4613-835f-71c15ab53014",
+      "name": "Prepare Attribute Discovery"
+    },
+    {
+      "parameters": {
+        "url": "https://serpapi.com/search.json",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "engine",
+              "value": "google_trends"
+            },
+            {
+              "name": "q",
+              "value": "={{ $json.attribute_query_en }}"
+            },
+            {
+              "name": "geo",
+              "value": "IE"
+            },
+            {
+              "name": "date",
+              "value": "today 3-m"
+            },
+            {
+              "name": "data_type",
+              "value": "RELATED_QUERIES"
+            }
+          ]
+        },
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 6500
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        2848,
+        96
+      ],
+      "id": "a048697a-c229-4dd9-b64b-f36bc48c2c29",
+      "name": "Google Trends - Attribute Discovery",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 65000
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_YOUR_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "example_taxonomy",
+          "mode": "name"
+        },
+        "filtersUI": {
+          "values": []
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        384,
+        64
+      ],
+      "id": "3f0a988c-7e2e-47a5-8743-304e0024bcd8",
+      "name": "Research Taxonomy"
+    },
+    {
+      "parameters": {
+        "jsCode": "const settings = $(\"Analysis Settings\").first().json;\n\nreturn $input.all()\n  .filter(item => item.json.ativo === true && item.json.category_id !== \"category_id\" && item.json.query_en)\n  .map(item => {\n    const t = item.json;\n\n    return {\n      json: {\n        // Analysis Settings\n        market: settings.market,\n        segment: settings.segment,\n        currency: settings.currency,\n        analysis_type: settings.analysis_type,\n        period_start: settings.period_start,\n        period_end: settings.period_end,\n        query_language: settings.query_language,\n        report_language: settings.report_language,\n\n        // Research Taxonomy\n        category_id: t.category_id,\n        categoria_pt: t.categoria_pt,\n        subcategory_id: t.subcategory_id || \"\",\n        subcategoria_pt: t.subcategoria_pt,\n        query_en: t.query_en,\n        variantes: t.variantes || \"\",\n        atributos: t.atributos || \"\",\n        prioridade: t.prioridade,\n        sazonalidade: t.sazonalidade,\n        fonte: t.fonte,\n        ativo: t.ativo,\n        data_validacao: t.data_validacao\n      }\n    };\n  });"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        608,
+        64
+      ],
+      "id": "6de5aa32-75c6-4272-a6d6-b53b1a18b656",
+      "name": "Create Discovery Queries"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "68ae13c3-7aa1-4d31-b50b-064808f7233a",
+              "leftValue": "={{ $json.prioridade }}",
+              "rightValue": "=P1",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            },
+            {
+              "id": "b91c4a21-0075-4a6c-b8bd-a04d52bbeb54",
+              "leftValue": "={{ $json.subcategory_id }}",
+              "rightValue": "is empty",
+              "operator": {
+                "type": "string",
+                "operation": "empty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.3,
+      "position": [
+        848,
+        64
+      ],
+      "id": "b3bc4864-4a97-41e2-96d4-01047f37492f",
+      "name": "Weekly Core Queries"
+    },
+    {
+      "parameters": {
+        "jsCode": "return $input.all().map(item => {\n  const d = item.json;\n\n  let final_status = \"INCLUDED\";\n  let exclusion_stage = \"\";\n  let exclusion_reason = \"\";\n\n  if (d.relevance === \"UNCLASSIFIED\") {\n    final_status = \"PENDING_CLASSIFICATION\";\n    exclusion_stage = \"AI_BUDGET\";\n    exclusion_reason = \"not_classified_this_run\";\n  } else if (d.classification_status !== \"RULE_VERIFIED\") {\n    final_status = \"REVIEW\";\n    exclusion_stage = \"CLASSIFICATION\";\n    exclusion_reason = d.review_reason || d.classification_status || \"NEEDS_REVIEW\";\n  } else if (d.relevance !== \"HIGH\") {\n    final_status = \"EXCLUDED\";\n    exclusion_stage = \"RELEVANCE\";\n    exclusion_reason = `relevance_${String(d.relevance || \"UNKNOWN\").toLowerCase()}`;\n  } else if (\n    d.brand_or_store &&\n    d.brand_or_store !== \"UNKNOWN\"\n  ) {\n    final_status = \"EXCLUDED\";\n    exclusion_stage = \"BRAND_STORE\";\n    exclusion_reason = \"brand_or_store_detected\";\n  }\n\n  return {\n    json: {\n      collected_at: d.collected_at || \"\",\n      market: d.market || \"IE\",\n\n      category_id: d.category_id || \"\",\n      categoria_pt: d.categoria_pt || \"\",\n      subcategory_id: d.subcategory_id || \"\",\n      subcategoria_pt: d.subcategoria_pt || \"\",\n      query_en: d.query_en || \"\",\n\n      trend_en: d.trend || \"\",\n      traducao: d.traducao || \"\",\n\n      growth_label: d.growth_label ?? \"\",\n      growth_percent: d.growth_percent ?? \"\",\n      source_extracted_value: d.source_extracted_value ?? \"\",\n      growth_kind: d.growth_kind || \"\",\n      classification_status: d.classification_status || \"\",\n      review_reason: d.review_reason || \"\",\n      source_request_id: d.source_request_id || \"\",\n\n      trend_type: d.trend_type || \"UNKNOWN\",\n      category: d.category || \"UNKNOWN\",\n      subcategory: d.subcategory || \"UNKNOWN\",\n      color: d.color || \"UNKNOWN\",\n      material: d.material || \"UNKNOWN\",\n      pattern: d.pattern || \"UNKNOWN\",\n      silhouette: d.silhouette || \"UNKNOWN\",\n      style: d.style || \"UNKNOWN\",\n      occasion: d.occasion || \"UNKNOWN\",\n      segment: d.segment || \"UNKNOWN\",\n      brand_or_store: d.brand_or_store || \"UNKNOWN\",\n\n      relevance: d.relevance || \"UNKNOWN\",\n      confidence: d.confidence ?? \"\",\n\n      final_status,\n      exclusion_stage,\n      exclusion_reason,\n\n      source: d.source || \"Google Trends\",\n      discovery_period: d.discovery_period || \"\"\n    }\n  };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1984,
+        -48
+      ],
+      "id": "f6196c8e-b501-4a20-ac81-f42d6835d5e1",
+      "name": "Prepare Google Trends Audit"
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst results = [];\n\nconst periods = [\n  {\n    analysis_period: \"30D\",\n    trends_date: \"today 1-m\"\n  },\n  {\n    analysis_period: \"90D\",\n    trends_date: \"today 3-m\"\n  },\n  {\n    analysis_period: \"12M\",\n    trends_date: \"today 12-m\"\n  }\n];\n\nfor (const item of items) {\n  for (const period of periods) {\n    results.push({\n      json: {\n        ...item.json,\n        analysis_period: period.analysis_period,\n        trends_date: period.trends_date\n      }\n    });\n  }\n}\n\nreturn results;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2704,
+        288
+      ],
+      "id": "3118b52d-30b2-46fa-a6fb-edb4d664df85",
+      "name": "Create Trend Analysis Periods"
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst requestItems = $(\"Prepare Attribute Discovery\").all();\n\nconst results = [];\n\nfor (let i = 0; i < items.length; i++) {\n  const data = items[i].json;\n  const context = requestItems[i]?.json || {};\n\n  const rising = data.related_queries?.rising || [];\n\n  const searchedQuery =\n    data.search_parameters?.q ||\n    context.attribute_query_en ||\n    \"\";\n\n  /*\n   * Informação comum a todos os resultados\n   * desta pesquisa de atributo.\n   */\n  const baseData = {\n    collected_at: new Date().toISOString(),\n\n    market: context.market || \"IE\",\n\n    // Taxonomia oficial\n    category_id: context.category_id || \"\",\n    categoria_pt: context.categoria_pt || \"\",\n    subcategory_id: context.subcategory_id || \"\",\n    subcategoria_pt: context.subcategoria_pt || \"\",\n    query_en: context.query_en || \"\",\n\n    // Tendência que originou o aprofundamento\n    base_trend_en: context.trend || \"\",\n    base_trend_pt: context.traducao || \"\",\n\n    // Atributo pesquisado\n    attribute_type: context.attribute_type || \"\",\n    attribute_pt: context.attribute_pt || \"\",\n    attribute_en: context.attribute_en || \"\",\n\n    attribute_query_en: searchedQuery,\n\n    /*\n     * Controlo do orçamento de queries.\n     * Guardamos o limite e também o que foi\n     * pesquisado / não pesquisado.\n     */\n    attribute_query_limit:\n      context.attribute_query_limit ?? null,\n\n    searched_attributes:\n      JSON.stringify(context.searched_attributes || []),\n\n    unsearched_attributes:\n      JSON.stringify(context.unsearched_attributes || []),\n\n    // Proveniência\n    geographic_evidence: \"HU_GOOGLE_TRENDS\",\n    geographic_confidence: \"HIGH\",\n\n    source: \"Google Trends\",\n    discovery_period: \"90D\"\n  };\n\n  /*\n   * Mesmo que o Google Trends não devolva\n   * rising queries, preservamos a pesquisa.\n   *\n   * NO_RISING_QUERIES não significa\n   * ausência de procura.\n   */\n  if (rising.length === 0) {\n    results.push({\n      json: {\n        ...baseData,\n\n        related_query_en: \"\",\n\n        /*\n         * Será preenchido posteriormente\n         * apenas quando existir uma query\n         * que necessite de tradução.\n         */\n        related_query_pt: \"\",\n\n        rank: null,\n        growth_label: \"\",\n        growth_percent: null,\n\n        signal_status: \"NO_RISING_QUERIES\"\n      }\n    });\n\n    continue;\n  }\n\n  /*\n   * Uma linha por rising query observada.\n   */\n  for (const [index, trend] of rising.entries()) {\n    results.push({\n      json: {\n        ...baseData,\n\n        related_query_en:\n          trend.query || \"\",\n\n        /*\n         * A tradução PT será preenchida\n         * no passo seguinte.\n         */\n        related_query_pt: \"\",\n\n        rank: index + 1,\n\n        growth_label:\n          trend.value ?? \"\",\n\n        growth_percent:\n          String(trend.value || \"\").toLowerCase().includes(\"breakout\") ? null : (trend.extracted_value ?? null),\n\n        signal_status: \"RISING_QUERY\"\n      }\n    });\n  }\n}\n\nreturn results;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3040,
+        96
+      ],
+      "id": "5d21e7fd-5e56-495f-8263-f50477230b5d",
+      "name": "Extract Attribute Signals"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_YOUR_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "example_attribute_signals",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "collected_at": "={{ $json.collected_at ?? \"\" }}",
+            "market": "={{ $json.market ?? \"\" }}",
+            "category_id": "={{ $json.category_id ?? \"\" }}",
+            "categoria_pt": "={{ $json.categoria_pt ?? \"\" }}",
+            "subcategory_id": "={{ $json.subcategory_id ?? \"\" }}",
+            "subcategoria_pt": "={{ $json.subcategoria_pt ?? \"\" }}",
+            "query_en": "={{ $json.query_en ?? \"\" }}",
+            "base_trend_en": "={{ $json.base_trend_en ?? \"\" }}",
+            "base_trend_pt": "={{ $json.base_trend_pt ?? \"\" }}",
+            "attribute_type": "={{ $json.attribute_type ?? \"\" }}",
+            "attribute_pt": "={{ $json.attribute_pt ?? \"\" }}",
+            "attribute_en": "={{ $json.attribute_en ?? \"\" }}",
+            "attribute_query_en": "={{ $json.attribute_query_en ?? \"\" }}",
+            "related_query_en": "={{ $json.related_query_en ?? \"\" }}",
+            "rank": "={{ $json.rank ?? \"\" }}",
+            "growth_label": "={{ $json.growth_label ?? \"\" }}",
+            "growth_percent": "={{ $json.growth_percent ?? \"\" }}",
+            "signal_status": "={{ $json.signal_status ?? \"\" }}",
+            "geographic_evidence": "={{ $json.geographic_evidence ?? \"\" }}",
+            "geographic_confidence": "={{ $json.geographic_confidence ?? \"\" }}",
+            "source": "={{ $json.source ?? \"\" }}",
+            "discovery_period": "={{ $json.discovery_period ?? \"\" }}",
+            "related_query_pt": "={{ $json.related_query_pt ?? \"\" }}",
+            "attribute_query_limit": "={{ $json.attribute_query_limit ?? \"\" }}",
+            "searched_attributes": "={{ $json.searched_attributes ?? \"\" }}",
+            "unsearched_attributes": "={{ $json.unsearched_attributes ?? \"\" }}",
+            "trend_en": "={{ $json.trend_en ?? \"\" }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "collected_at",
+              "displayName": "collected_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "market",
+              "displayName": "market",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "category_id",
+              "displayName": "category_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "categoria_pt",
+              "displayName": "categoria_pt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "subcategory_id",
+              "displayName": "subcategory_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "subcategoria_pt",
+              "displayName": "subcategoria_pt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "query_en",
+              "displayName": "query_en",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "base_trend_en",
+              "displayName": "base_trend_en",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "base_trend_pt",
+              "displayName": "base_trend_pt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "attribute_type",
+              "displayName": "attribute_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "attribute_pt",
+              "displayName": "attribute_pt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "attribute_en",
+              "displayName": "attribute_en",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "attribute_query_en",
+              "displayName": "attribute_query_en",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "related_query_en",
+              "displayName": "related_query_en",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "rank",
+              "displayName": "rank",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "growth_label",
+              "displayName": "growth_label",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "growth_percent",
+              "displayName": "growth_percent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "signal_status",
+              "displayName": "signal_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "geographic_evidence",
+              "displayName": "geographic_evidence",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "geographic_confidence",
+              "displayName": "geographic_confidence",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "source",
+              "displayName": "source",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "discovery_period",
+              "displayName": "discovery_period",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "related_query_pt",
+              "displayName": "related_query_pt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "attribute_query_limit",
+              "displayName": "attribute_query_limit",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "searched_attributes",
+              "displayName": "searched_attributes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "unsearched_attributes",
+              "displayName": "unsearched_attributes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "trend_en",
+              "displayName": "trend_en",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        3696,
+        96
+      ],
+      "id": "7917209b-5329-4b39-809b-1edddf3adeec",
+      "name": "Append row in sheet2"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_YOUR_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "example_audit",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "collected_at": "={{ $json.collected_at ?? \"\" }}",
+            "market": "={{ $json.market ?? \"\" }}",
+            "category_id": "={{ $json.category_id ?? \"\" }}",
+            "categoria_pt": "={{ $json.categoria_pt ?? \"\" }}",
+            "subcategory_id": "={{ $json.subcategory_id ?? \"\" }}",
+            "subcategoria_pt": "={{ $json.subcategoria_pt ?? \"\" }}",
+            "query_en": "={{ $json.query_en ?? \"\" }}",
+            "trend_en": "={{ $json.trend_en ?? \"\" }}",
+            "traducao": "={{ $json.traducao ?? \"\" }}",
+            "growth_label": "={{ $json.growth_label ?? \"\" }}",
+            "growth_percent": "={{ $json.growth_percent ?? \"\" }}",
+            "trend_type": "={{ $json.trend_type ?? \"\" }}",
+            "category": "={{ $json.category ?? \"\" }}",
+            "subcategory": "={{ $json.subcategory ?? \"\" }}",
+            "color": "={{ $json.color ?? \"\" }}",
+            "material": "={{ $json.material ?? \"\" }}",
+            "pattern": "={{ $json.pattern ?? \"\" }}",
+            "silhouette": "={{ $json.silhouette ?? \"\" }}",
+            "style": "={{ $json.style ?? \"\" }}",
+            "occasion": "={{ $json.occasion ?? \"\" }}",
+            "segment": "={{ $json.segment ?? \"\" }}",
+            "brand_or_store": "={{ $json.brand_or_store ?? \"\" }}",
+            "relevance": "={{ $json.relevance ?? \"\" }}",
+            "confidence": "={{ $json.confidence ?? \"\" }}",
+            "final_status": "={{ $json.final_status ?? \"\" }}",
+            "exclusion_stage": "={{ $json.exclusion_stage ?? \"\" }}",
+            "exclusion_reason": "={{ $json.exclusion_reason ?? \"\" }}",
+            "source": "={{ $json.source ?? \"\" }}",
+            "discovery_period": "={{ $json.discovery_period ?? \"\" }}",
+            "source_extracted_value": "={{ $json.source_extracted_value ?? \"\" }}",
+            "growth_kind": "={{ $json.growth_kind ?? \"\" }}",
+            "classification_status": "={{ $json.classification_status ?? \"\" }}",
+            "review_reason": "={{ $json.review_reason ?? \"\" }}",
+            "source_request_id": "={{ $json.source_request_id ?? \"\" }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "collected_at",
+              "displayName": "collected_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "market",
+              "displayName": "market",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "category_id",
+              "displayName": "category_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "categoria_pt",
+              "displayName": "categoria_pt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "subcategory_id",
+              "displayName": "subcategory_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "subcategoria_pt",
+              "displayName": "subcategoria_pt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "query_en",
+              "displayName": "query_en",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "trend_en",
+              "displayName": "trend_en",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "traducao",
+              "displayName": "traducao",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "growth_label",
+              "displayName": "growth_label",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "growth_percent",
+              "displayName": "growth_percent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "trend_type",
+              "displayName": "trend_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "category",
+              "displayName": "category",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "subcategory",
+              "displayName": "subcategory",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "color",
+              "displayName": "color",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "material",
+              "displayName": "material",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "pattern",
+              "displayName": "pattern",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "silhouette",
+              "displayName": "silhouette",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "style",
+              "displayName": "style",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "occasion",
+              "displayName": "occasion",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "segment",
+              "displayName": "segment",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "brand_or_store",
+              "displayName": "brand_or_store",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "relevance",
+              "displayName": "relevance",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "confidence",
+              "displayName": "confidence",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "final_status",
+              "displayName": "final_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "exclusion_stage",
+              "displayName": "exclusion_stage",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "exclusion_reason",
+              "displayName": "exclusion_reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "source",
+              "displayName": "source",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "discovery_period",
+              "displayName": "discovery_period",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "source_extracted_value",
+              "displayName": "source_extracted_value",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "growth_kind",
+              "displayName": "growth_kind",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "classification_status",
+              "displayName": "classification_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "review_reason",
+              "displayName": "review_reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "source_request_id",
+              "displayName": "source_request_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2560,
+        -48
+      ],
+      "id": "a44bac21-b142-402a-abf9-c18a340f04eb",
+      "name": "Gravar Google Trends Audit"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_YOUR_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "example_time_series",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "collected_at": "={{ $json.collected_at ?? \"\" }}",
+            "market": "={{ $json.market ?? \"\" }}",
+            "category_id": "={{ $json.category_id ?? \"\" }}",
+            "categoria_pt": "={{ $json.categoria_pt ?? \"\" }}",
+            "subcategory_id": "={{ $json.subcategory_id ?? \"\" }}",
+            "subcategoria_pt": "={{ $json.subcategoria_pt ?? \"\" }}",
+            "query_en": "={{ $json.query_en ?? \"\" }}",
+            "trend_en": "={{ $json.trend_en ?? \"\" }}",
+            "traducao": "={{ $json.traducao ?? \"\" }}",
+            "analysis_period": "={{ $json.analysis_period ?? \"\" }}",
+            "trends_date": "={{ $json.trends_date ?? \"\" }}",
+            "google_interest_average": "={{ $json.google_interest_average ?? \"\" }}",
+            "google_interest_peak": "={{ $json.google_interest_peak ?? \"\" }}",
+            "google_interest_latest": "={{ $json.google_interest_latest ?? \"\" }}",
+            "recent_period_average": "={{ $json.recent_period_average ?? \"\" }}",
+            "previous_period_average": "={{ $json.previous_period_average ?? \"\" }}",
+            "momentum_percent": "={{ $json.momentum_percent ?? \"\" }}",
+            "active_observations": "={{ $json.active_observations ?? \"\" }}",
+            "active_observation_percent": "={{ $json.active_observation_percent ?? \"\" }}",
+            "trend_direction": "={{ $json.trend_direction ?? \"\" }}",
+            "observations": "={{ $json.observations ?? \"\" }}",
+            "google_interest_status": "={{ $json.google_interest_status ?? \"\" }}",
+            "metric_type": "={{ $json.metric_type ?? \"\" }}",
+            "relevance": "={{ $json.relevance ?? \"\" }}",
+            "confidence": "={{ $json.confidence ?? \"\" }}",
+            "prioridade": "={{ $json.prioridade ?? \"\" }}",
+            "sazonalidade": "={{ $json.sazonalidade ?? \"\" }}",
+            "source": "={{ $json.source ?? \"\" }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "collected_at",
+              "displayName": "collected_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "market",
+              "displayName": "market",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "category_id",
+              "displayName": "category_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "categoria_pt",
+              "displayName": "categoria_pt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "subcategory_id",
+              "displayName": "subcategory_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "subcategoria_pt",
+              "displayName": "subcategoria_pt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "query_en",
+              "displayName": "query_en",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "trend_en",
+              "displayName": "trend_en",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "traducao",
+              "displayName": "traducao",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "analysis_period",
+              "displayName": "analysis_period",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "trends_date",
+              "displayName": "trends_date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "google_interest_average",
+              "displayName": "google_interest_average",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "google_interest_peak",
+              "displayName": "google_interest_peak",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "google_interest_latest",
+              "displayName": "google_interest_latest",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "recent_period_average",
+              "displayName": "recent_period_average",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "previous_period_average",
+              "displayName": "previous_period_average",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "momentum_percent",
+              "displayName": "momentum_percent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "active_observations",
+              "displayName": "active_observations",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "active_observation_percent",
+              "displayName": "active_observation_percent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "trend_direction",
+              "displayName": "trend_direction",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "observations",
+              "displayName": "observations",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "google_interest_status",
+              "displayName": "google_interest_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "metric_type",
+              "displayName": "metric_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "relevance",
+              "displayName": "relevance",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "confidence",
+              "displayName": "confidence",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "prioridade",
+              "displayName": "prioridade",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "sazonalidade",
+              "displayName": "sazonalidade",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "source",
+              "displayName": "source",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        3664,
+        288
+      ],
+      "id": "65681c50-08cc-47cd-b867-3da06fadeb56",
+      "name": "Google Trends History"
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst LIMIT = 4; // Limite SEMANAL de tendências aprofundadas: 4 x (3 períodos + 2 atributos)\nconst seen = new Set();\nconst unique = [];\nfor (const item of items) {\n  const d = item.json;\n  const term = String(d.trend || '').trim();\n  if (!term) continue;\n  const key = `${String(d.market || 'IE').toLowerCase()}:${term.toLocaleLowerCase('en')}`;\n  if (seen.has(key)) continue;\n  seen.add(key);\n  unique.push(item);\n}\nfunction score(d) {\n  const v = d.growth_kind === \"BREAKOUT\" ? null : d.growth_percent;\n  return v !== null && v !== undefined && Number.isFinite(Number(v)) ? Number(v) : -1;\n}\nunique.sort((a,b) => score(b.json) - score(a.json) || Number(a.json.rank || 999) - Number(b.json.rank || 999));\n// Primeiro diversificar categorias, depois completar com os restantes sinais\nconst selected = [], usedCategories = new Set();\nfor (const item of unique) {\n  const cat = String(item.json.category_id || 'UNKNOWN');\n  if (!usedCategories.has(cat) && selected.length < LIMIT) { selected.push(item); usedCategories.add(cat); }\n}\nfor (const item of unique) {\n  if (selected.length >= LIMIT) break;\n  if (!selected.includes(item)) selected.push(item);\n}\nreturn selected.map((item,index) => ({ json: {\n  ...item.json,\n  weekly_selection_rank: index+1,\n  weekly_selection_limit: LIMIT,\n  weekly_candidates_total: unique.length,\n  weekly_not_deepened_count: Math.max(0,unique.length-selected.length),\n  weekly_selection_method: 'distinct_trend; numeric_growth_then_rank; category_diversity',\n  evidence_level: 'GOOGLE_TRENDS_IE_RELATIVE_INDEX',\n  interpretation_warning: 'Google Trends is a relative index, not absolute demand or sales'\n}}));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2336,
+        160
+      ],
+      "id": "31db67fc-84a7-474e-9da8-98b35acaf7de",
+      "name": "Select Weekly Research Budget"
+    },
+    {
+      "parameters": {
+        "jsCode": "// DEMO v8 — dicionário explícito, validado por correspondência exata.\n// Nada é considerado HIGH apenas por ter sido encontrado numa pesquisa da categoria.\nconst translations = {\"dress\": [\"vestido\", \"C01\"], \"cotton dress\": [\"vestido de algodão\", \"C01\"], \"trousers\": [\"calças\", \"C02\"], \"linen trousers\": [\"calças de linho\", \"C02\"], \"shirt\": [\"camisa\", \"C06\"]};\nconst reviewForFit = [\"example specialty garment\"];\nconst brands = [\"example brand\"];\nconst norm = value => String(value ?? '').normalize('NFC').trim().toLocaleLowerCase('en').replace(/\\s+/g,' ');\nconst isBrand = text => brands.some(brand => (' ' + text + ' ').includes(' ' + brand + ' '));\nreturn $input.all().map(item => {\n const d=item.json; const term=norm(d.trend);\n const rec=translations[term];\n const matchedCat=rec ? rec[1] : '';\n const categoryMismatch=Boolean(matchedCat && matchedCat !== String(d.category_id || ''));\n const brand=isBrand(term);\n const fitReview=reviewForFit.includes(term);\n const status=brand?'EXCLUDE_BRAND':categoryMismatch?'REVIEW_REQUIRED':!rec?'REVIEW_REQUIRED':fitReview?'REVIEW_REQUIRED':'RULE_VERIFIED';\n const reason=brand?'BRAND_OR_STORE':categoryMismatch?'TAXONOMY_MISMATCH':!rec?'TERM_NOT_IN_VERIFIED_DICTIONARY':fitReview?'DEMO_FIT_REQUIRES_REVIEW':'';\n const out={traducao:rec?rec[0]:'',trend_type:brand?'BRAND_OR_STORE':rec?'PRODUCT':'OTHER',category:rec?matchedCat:'UNKNOWN',subcategory:'UNKNOWN',color:'UNKNOWN',material:'UNKNOWN',pattern:'UNKNOWN',silhouette:'UNKNOWN',style:'UNKNOWN',occasion:'UNKNOWN',segment:'UNKNOWN',brand_or_store:brand?d.trend:'UNKNOWN',relevance:status==='RULE_VERIFIED'?'HIGH':brand?'LOW':'REVIEW',confidence:null};\n return {json:{...d,output:out,classification_status:status,classification_method:'EXACT_DICTIONARY_NO_AI',review_reason:reason,semantic_category_id:matchedCat,semantic_category_match:!categoryMismatch,ai_not_used:true}};\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1600,
+        80
+      ],
+      "id": "43bbd677-68c0-4faa-b6f9-b5eca0e698f3",
+      "name": "Validate Search Terms Without AI"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_YOUR_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "example_audit",
+          "mode": "name"
+        },
+        "filtersUI": {
+          "values": []
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2176,
+        -48
+      ],
+      "id": "39fa3f35-0da2-4f61-b409-2f9e99857afc",
+      "name": "Read Existing Audit Rows",
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const oldRows = $input.all().map(x => x.json).filter(x => x && Object.keys(x).length);\nconst freshRows = $('Prepare Google Trends Audit').all().map(x => x.json);\nconst norm = v => String(v ?? '').trim().normalize('NFC').toLocaleLowerCase('en');\nfunction key(d) {\n  const ts = new Date(String(d.collected_at || ''));\n  if (!Number.isFinite(ts.getTime())) return null;\n  const parts = [ts.toISOString(), norm(d.market), norm(d.category_id),norm(d.query_en),norm(d.trend_en || d.trend),norm(d.discovery_period)];\n  return parts.every(Boolean) ? parts.join('||') : null;\n}\nconst seen = new Set(oldRows.map(key).filter(Boolean));\nlet duplicate = 0, invalid = 0;\nconst output = [];\nfor (const d of freshRows) {\n  const k = key(d);\n  if (!k) {invalid++;continue;}\n  if (seen.has(k)) {duplicate++;continue;}\n  seen.add(k);output.push({json:{...d,trend_en:d.trend_en || d.trend || ''}});\n}\nconsole.log(JSON.stringify({branch:'AUDIT',existing:oldRows.length,incoming:freshRows.length,duplicates:duplicate,invalid,newRows:output.length}));\nreturn output;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2368,
+        -48
+      ],
+      "id": "3a33f3d4-7729-403d-ac12-787df3e1d6f9",
+      "name": "Skip Audit Duplicates"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_YOUR_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "example_time_series",
+          "mode": "name"
+        },
+        "filtersUI": {
+          "values": []
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        3280,
+        288
+      ],
+      "id": "a5d21dab-1e23-4b99-9a41-4696413b95aa",
+      "name": "Read Existing Time Rows",
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const oldRows=$input.all().map(x=>x.json).filter(x=>x&&Object.keys(x).length>0);\nconst freshRows=$(\"Calculate Google Trend Metrics\").all().map(x=>x.json);\nfunction norm(v){return String(v??'').trim().normalize('NFC').toLocaleLowerCase('en');}\nfunction week(v){const s=String(v??'');const d=new Date(s.slice(0,10)+'T12:00:00Z');if(!/^\\d{4}-\\d{2}-\\d{2}/.test(s)||Number.isNaN(d.getTime()))return '';d.setUTCDate(d.getUTCDate()-((d.getUTCDay()+6)%7));return d.toISOString().slice(0,10);}\nfunction get(d,f){if(f==='trend_en')return d.trend_en||d.trend||'';return d[f]??'';}\nconst key=d=>{const parts=[week(d.collected_at),...[\"market\", \"query_en\", \"trend_en\", \"analysis_period\"].map(f=>norm(get(d,f)))];return parts.every(Boolean)?parts.join('||'):null;};\nconst seen=new Set(oldRows.map(key).filter(Boolean));const out=[];\nfor(const d of freshRows){const k=key(d);if(!k)continue;if(seen.has(k))continue;seen.add(k);out.push({json:{...d,...({trend_en:d.trend_en||d.trend||''})}});}\nreturn out;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3504,
+        288
+      ],
+      "id": "2d0abf85-aca4-400a-9319-0c30b3f49bee",
+      "name": "Skip Time Duplicates"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_YOUR_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "example_attribute_signals",
+          "mode": "name"
+        },
+        "filtersUI": {
+          "values": []
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        3280,
+        96
+      ],
+      "id": "ccebe32c-42c4-479a-8c2d-45bf91be2557",
+      "name": "Read Existing Attribute Rows",
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Reutiliza resultados da consulta e impede novas linhas da mesma semana.\nconst oldRows = $input.all().map(i=>i.json).filter(d=>d&&Object.keys(d).length);\nconst freshRows = $('Extract Attribute Signals').all().map(i=>i.json);\nconst norm=v=>String(v??'').trim().normalize('NFC').toLocaleLowerCase('en');\nfunction week(v){\n  const s=String(v??'');\n  if(!/^\\d{4}-\\d{2}-\\d{2}/.test(s))return '';\n  const d=new Date(s.slice(0,10)+'T12:00:00Z');\n  if(Number.isNaN(d.getTime()))return '';\n  d.setUTCDate(d.getUTCDate()-((d.getUTCDay()+6)%7));\n  return d.toISOString().slice(0,10);\n}\nfunction key(d){\n  const status=norm(d.signal_status);\n  const related=norm(d.related_query_en);\n  const parts=[week(d.collected_at),norm(d.market),norm(d.category_id),norm(d.attribute_query_en),status,\n    related||(status==='no_rising_queries'?'__none__':'')];\n  return parts.every(Boolean)?parts.join('||'):null;\n}\nconst seen=new Set(oldRows.map(key).filter(Boolean));\nconst out=[];let duplicated=0,invalid=0;\nfor(const d of freshRows){\n  const k=key(d);\n  if(!k){invalid++;continue;}\n  if(seen.has(k)){duplicated++;continue;}\n  seen.add(k);\n  out.push({json:{...d,trend_en:d.trend_en||d.trend||''}});\n}\nconsole.log(JSON.stringify({historical:oldRows.length,received:freshRows.length,duplicates:duplicated,invalid,new_rows:out.length}));\nreturn out;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3504,
+        96
+      ],
+      "id": "4f88a461-9897-4112-90cd-0096161f6a1d",
+      "name": "Skip Attribute Duplicates"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Analysis Settings": {
+      "main": [
+        [
+          {
+            "node": "Research Taxonomy",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "execucao autonoma": {
+      "main": [
+        [
+          {
+            "node": "Analysis Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Trends - Market Signals": {
+      "main": [
+        [
+          {
+            "node": "Extract Rising Trends",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Rising Trends": {
+      "main": [
+        [
+          {
+            "node": "Prepare Trend Classification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Trend Classification": {
+      "main": [
+        [
+          {
+            "node": "Validate Search Terms Without AI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Trend Data": {
+      "main": [
+        [
+          {
+            "node": "Prepare Google Trends Audit",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Relevant Fashion Trends",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Relevant Fashion Trends": {
+      "main": [
+        [
+          {
+            "node": "Non Brand Fashion Trends",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Non Brand Fashion Trends": {
+      "main": [
+        [
+          {
+            "node": "Select Weekly Research Budget",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Trends - Interest Over Time": {
+      "main": [
+        [
+          {
+            "node": "Calculate Google Trend Metrics",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calculate Google Trend Metrics": {
+      "main": [
+        [
+          {
+            "node": "Read Existing Time Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Attribute Discovery": {
+      "main": [
+        [
+          {
+            "node": "Google Trends - Attribute Discovery",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Research Taxonomy": {
+      "main": [
+        [
+          {
+            "node": "Create Discovery Queries",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Discovery Queries": {
+      "main": [
+        [
+          {
+            "node": "Weekly Core Queries",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Weekly Core Queries": {
+      "main": [
+        [
+          {
+            "node": "Google Trends - Market Signals",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Google Trends Audit": {
+      "main": [
+        [
+          {
+            "node": "Read Existing Audit Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Trend Analysis Periods": {
+      "main": [
+        [
+          {
+            "node": "Google Trends - Interest Over Time",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Trends - Attribute Discovery": {
+      "main": [
+        [
+          {
+            "node": "Extract Attribute Signals",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Attribute Signals": {
+      "main": [
+        [
+          {
+            "node": "Read Existing Attribute Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Select Weekly Research Budget": {
+      "main": [
+        [
+          {
+            "node": "Create Trend Analysis Periods",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Prepare Attribute Discovery",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Search Terms Without AI": {
+      "main": [
+        [
+          {
+            "node": "Normalize Trend Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Existing Audit Rows": {
+      "main": [
+        [
+          {
+            "node": "Skip Audit Duplicates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Skip Audit Duplicates": {
+      "main": [
+        [
+          {
+            "node": "Gravar Google Trends Audit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Existing Time Rows": {
+      "main": [
+        [
+          {
+            "node": "Skip Time Duplicates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Skip Time Duplicates": {
+      "main": [
+        [
+          {
+            "node": "Google Trends History",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Existing Attribute Rows": {
+      "main": [
+        [
+          {
+            "node": "Skip Attribute Duplicates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Skip Attribute Duplicates": {
+      "main": [
+        [
+          {
+            "node": "Append row in sheet2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "nodeGroups": [],
+  "tags": []
+}
